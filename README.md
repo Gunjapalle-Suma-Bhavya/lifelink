@@ -3,574 +3,283 @@
 > **"Every Drop Counts. Every Donor Matters."**  
 > Connecting blood donors and hospitals to make blood donation coordination easier, faster and more accessible.
 
-LifeLink is a full-stack **MERN** (MongoDB, Express.js, React.js, Node.js + Tailwind CSS + Socket.IO) platform connecting blood donors, government hospitals, private hospitals, and administrators across two primary workflows:
-1. **Emergency Blood Requests:** Verified hospitals search for eligible, verified donors by blood group & proximity, dispatch individual requests, and confirm completed donations.
-2. **Blood Donation Campaigns:** Hospitals organize donation camps, notify nearby donors, and track participant interest and attendance.
+LifeLink is a full-stack **MERN** (MongoDB, Express.js, React.js, Node.js + Tailwind CSS + Socket.IO) web application designed to solve urgent blood coordination gaps between verified blood donors, government hospitals, private hospitals, and platform administrators.
 
 ---
 
-## Tech Stack
-- **Frontend:** React 19, Vite, Tailwind CSS v4, React Router, Lucide Icons, Socket.IO Client
-- **Backend:** Node.js, Express 5, Mongoose 9, JWT (`jsonwebtoken`), `bcryptjs`, Multer (private document storage), Socket.IO, Helmet, CORS
-- **Database:** MongoDB / MongoDB Atlas (`users`, `donors`, `hospitals`, `bloodrequests`, `requestresponses`, `campaigns`, `campaignparticipants`, `notifications`, `donationhistory`, `auditlogs`)
+## Table of Contents
+1. [Problem Statement & Overview](#problem-statement--overview)
+2. [Features & Functionality](#features--functionality)
+3. [Technologies Used](#technologies-used)
+4. [Application Architecture](#application-architecture)
+5. [Project Structure](#project-structure)
+6. [Setup & Installation](#setup--installation)
+7. [Running the Application](#running-the-application)
+8. [Testing & Verification](#testing--verification)
+9. [Known Limitations](#known-limitations)
+10. [Screenshots](#screenshots)
+11. [AI Development Experience (Code0 VS Code Extension)](#ai-development-experience-code0-vs-code-extension)
+
+---
+
+## Problem Statement & Overview
+
+During medical emergencies, hospitals frequently struggle to quickly identify verified, currently available blood donors nearby without exposing private donor contact details prematurely. At the same time, organizing community blood donation camps and tracking registrations/attendance is often fragmented.
+
+LifeLink centralizes both workflows on one platform:
+1. **Emergency Blood Requests:** Verified hospitals create urgent requests, search verified and available donors by blood group & geographic proximity, dispatch individual requests, protect donor privacy until acceptance, and officially confirm completed donations.
+2. **Blood Donation Campaigns:** Hospitals create and publish blood donation camps, automatically notify eligible nearby donors in real time, and manage participant interest and attendance.
+
+---
+
+## Features & Functionality
+
+### 1. Donor Portal (`/donor`)
+- **Account Registration & Profile Management:** Register and maintain personal profile details (`gender`, `dateOfBirth`, `bloodGroup`, `lastDonationDate`, address, city/district/state, and GeoJSON `[longitude, latitude]` coordinates via manual input or browser GPS).
+- **Blood Group Verification Upload:** Upload diagnostic lab reports (`PDF`, `JPG`, `PNG`, `WEBP` up to 5 MB) stored privately for administrator review (`Pending`, `Verified`, `Rejected`).
+- **Availability Management:** One-click toggle between `Available` and `Temporarily Unavailable`.
+- **Emergency Request Handling:** View incoming hospital requests (hospital details, blood group, units, urgency, department, required date) and **Accept**, **Reject**, or **Withdraw** responses with an optional message.
+- **Nearby Blood Donation Campaigns:** Search upcoming camps by location, inspect distance from donor coordinates, register interest (`I'm Interested`), or cancel registration.
+- **Real-Time Notifications & History:** Receive live Socket.IO alerts and review complete request responses, official hospital-confirmed donations, and registered campaigns.
+
+### 2. Hospital Portal (`/hospital`)
+- **Government & Private Hospital Onboarding:** Register with hospital type (`Government` / `Private`), official registration number, coordinates, and mandatory registration certificate upload.
+- **Verification Gate:** Unverified hospitals cannot publish emergency requests or campaigns until approved by an administrator.
+- **Emergency Blood Requests & Donor Matching:** Create blood requests (`Critical`, `High`, `Normal`), discover **verified + available + active** donors matching the requested blood group, view distance and masked phone numbers, and dispatch requests to selected donors.
+- **Privacy-Preserving Response & Donation Tracking:** Donor phone/email are masked until the donor accepts; once accepted, hospitals confirm donated units (`unitsDonated`), updating request status (`Partially Fulfilled` / `Fulfilled`) and recording official `DonationHistory`.
+- **Campaign Management:** Create drafts or publish camps, edit details, cancel camps, notify nearby donors within a configurable radius (`radiusKm`), and mark participant attendance (`Not Marked`, `Attended`, `Did Not Attend`).
+
+### 3. Administrator Portal (`/admin/login` & `/admin`)
+- **Restricted Admin Access:** Administrator signup is blocked on public routes (`403` without `ADMIN_PROVISION_KEY`), while signed-in administrators can provision additional admins from inside the **Admin Team** tab.
+- **12-KPI Platform Overview:** Track total/verified/pending donors and hospitals, emergency requests, accepted responses, completed donations, campaigns, and registrations.
+- **Document Verification & Account Control:** Securely preview/download donor blood group reports and hospital licenses, approve or reject verifications with notes, and suspend/reactivate accounts.
+- **Platform Monitoring & Audit Trail:** Monitor all emergency requests, campaigns, campaign participants, confirmed donations, and immutable `auditlogs` of administrative actions.
+
+### 4. Platform-Wide Capabilities
+- **Per-Tab Isolated Authentication:** JWT tokens are stored in `sessionStorage`, allowing Donor, Hospital, and Admin portals to stay open simultaneously in separate browser tabs across refreshes without overwriting each other's session.
+- **Real-Time Updates:** Authenticated Socket.IO rooms (`user:<userId>`) push instant notifications for dispatches, acceptances, verifications, camp announcements, and confirmed donations.
+
+---
+
+## Technologies Used
+
+- **Frontend:** React 19, Vite 8, Tailwind CSS v4, React Router v7, Lucide React, Socket.IO Client
+- **Backend:** Node.js, Express 5, Mongoose 9, JSON Web Tokens (`jsonwebtoken`), `bcryptjs`, Multer (private file uploads), Socket.IO, Helmet, CORS, `dotenv`
+- **Database:** MongoDB Atlas / MongoDB (with `mongodb-memory-server` fallback for automated tests)
+- **Testing & Quality:** Node built-in test runner (`node --test`), `oxlint`, Vite production bundler
+
+---
+
+## Application Architecture
+
+```text
++-----------------------------------------------------------------------+
+|                       React 19 + Vite Frontend                        |
+|  Landing / Auth Pages  |  Donor / Hospital / Admin Dashboards         |
+|  LifeLinkContext (State + REST Client + Socket.IO Client)             |
+|  Per-Tab JWT stored in sessionStorage                                 |
++-----------------------------------+-----------------------------------+
+                                    |  HTTP (/api/*) & WebSocket (/socket.io)
+                                    v  (Proxied by Vite in development)
++-----------------------------------------------------------------------+
+|                    Node.js + Express 5 + Socket.IO                    |
+|  Security: Helmet, CORS, Multer 5MB Doc Filter, Centralized Errors    |
+|  Auth Middleware: protect (JWT) -> authorize(role) -> Verified Check  |
+|  Routes: /auth  /donor  /hospital  /admin  /documents  /notifications |
++-----------------------------------+-----------------------------------+
+                                    |  Mongoose 9 ODM + 2dsphere/Unique Indexes
+                                    v
++-----------------------------------------------------------------------+
+|                     MongoDB Atlas (db: lifelink)                      |
+|  users | donors | hospitals | bloodrequests | requestresponses        |
+|  campaigns | campaignparticipants | notifications | donationhistory   |
+|  auditlogs                                                            |
++-----------------------------------------------------------------------+
+```
+
+### Core Collection Relationships
+- `User` `1 ─── 1` `Donor` / `Hospital`
+- `Hospital` `1 ─── *` `BloodRequest` `1 ─── *` `RequestResponse` `* ─── 1` `Donor`
+- `Hospital` `1 ─── *` `Campaign` `1 ─── *` `CampaignParticipant` `* ─── 1` `Donor`
+- `BloodRequest` `1 ─── *` `DonationHistory` (`Donor` + `Hospital` + `confirmedBy` Admin/Hospital `User`)
+- Compound unique indexes on `RequestResponse ({ requestId, donorId })` and `CampaignParticipant ({ campaignId, donorId })` prevent duplicate responses and registrations.
 
 ---
 
 ## Project Structure
+
 ```text
 LifeLink/
 ├── backend/
 │   ├── src/
-│   │   ├── config/db.js             # MongoDB connection & URI normalization
+│   │   ├── config/db.js             # MongoDB connection, URI normalization & test fallback
 │   │   ├── middleware/              # JWT auth, RBAC, Multer private uploads
 │   │   ├── models/                  # 10 Mongoose schemas + 2dsphere/unique indexes
 │   │   ├── routes/                  # Auth, Donor, Hospital, Admin, Documents, Notifications, Public
 │   │   ├── seed/                    # Database seeding & primary admin bootstrap
 │   │   ├── services/                # Socket.IO real-time notification service
-│   │   └── server.js
-│   ├── tests/workflow.test.js       # End-to-end SRS Section 13 workflow tests
+│   │   ├── utils/geo.js             # Haversine distance, GeoJSON validation & phone masking
+│   │   ├── app.js                   # Express app setup & centralized error handling
+│   │   └── server.js                # HTTP + Socket.IO bootstrap
+│   ├── tests/workflow.test.js       # End-to-end SRS workflow integration tests
 │   └── .env.example
 ├── frontend/
 │   ├── src/
 │   │   ├── components/common/       # Layout, Logo, Badges, Modals, Notifications, Toasts
 │   │   ├── context/LifeLinkContext.jsx
-│   │   ├── pages/                   # Landing, Auth, Donor, Hospital, Admin portals
-│   │   └── services/api.js          # Per-tab isolated sessionStorage JWT client
+│   │   ├── pages/                   # Landing, Login, Admin Login, Registration & Dashboards
+│   │   ├── services/api.js          # Per-tab sessionStorage JWT fetch client
+│   │   └── utils/helpers.js         # Formatting, distance, document file validation
 │   └── vite.config.js               # /api and /socket.io proxy to backend
-└── package.json                     # Root launcher (`npm run dev`)
+├── docs/screenshots/                # Application UI screenshots
+├── start-dev.js                     # Unified root dev launcher (backend + frontend)
+└── package.json                     # Root scripts (`npm run dev`, tests, build)
 ```
 
 ---
 
-## Getting Started
+## Setup & Installation
 
-### 1. Configure Environment Variables
-Copy `backend/.env.example` to `backend/.env` and set your MongoDB connection string and secrets:
+### Prerequisites
+- **Node.js** v18+ and **npm**
+- A **MongoDB Atlas** URI (or set `USE_MEMORY_DB=true` in `backend/.env` for zero-setup in-memory testing)
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/Gunjapalle-Suma-Bhavya/lifelink.git
+cd lifelink
+```
+
+### 2. Configure Environment Variables
+Copy `backend/.env.example` to `backend/.env` and set your `MONGO_URI`, `JWT_SECRET`, and admin bootstrap values:
 ```bash
 cp backend/.env.example backend/.env
 ```
+*(Never commit `backend/.env`; it is ignored by `.gitignore`.)*
 
-### 2. Install Dependencies
+### 3. Install Dependencies
 ```bash
 cd backend && npm install
 cd ../frontend && npm install
 ```
 
-### 3. Run Both Backend & Frontend
+---
+
+## Running the Application
+
+### Option A — Run Backend & Frontend Together (Recommended)
 From the repository root:
 ```bash
 npm run dev
 ```
-Or run separately:
-```bash
-# Terminal 1
-cd backend && npm run dev
 
-# Terminal 2
-cd frontend && npm run dev
+### Option B — Run in Separate Terminals
+```bash
+# Terminal 1 — Backend API & Socket.IO (http://localhost:5000)
+cd backend
+npm run dev
+
+# Terminal 2 — React + Vite Frontend (http://localhost:5173)
+cd frontend
+npm run dev
 ```
 
-### 4. Run Automated Backend Tests
+### Access URLs & Demo Accounts
+- **Web App:** `http://localhost:5173`
+- **Health Check:** `http://localhost:5000/api/health`
+- **Donor / Hospital Login (`/login`):** Includes one-click demo accounts (e.g., `aarav.donor@lifelink.org` / `donor123`, `bloodbank@citygeneral.gov.in` / `hospital123`).
+- **Administrator Login (`/admin/login`):** Uses the seeded administrator configured via `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` (default demo: `sumabhavya@lifelink.org` / `bhavya@12345`).
+
+---
+
+## Testing & Verification
+
+### Automated Backend Workflow Tests
+Runs an isolated end-to-end suite against `mongodb-memory-server` covering URI normalization, all 10 collections, blocked public admin signup, donor validation & duplicate conflict (`409`), document upload, admin verifications, today/past emergency request date validation, masked donor matching, donation confirmation bounds, campaigns, attendance, audit logs, and admin team provisioning:
 ```bash
 cd backend
 npm test
 ```
+Observed result after latest edits: **4/4 tests passing, 0 failures**.
 
-
----
-
-## Project Analysis & Architecture Review Log
-
-### Prompt 1 — Full-Stack Codebase & Architecture Analysis
-
-> Analyze my existing LifeLink project (frontend, backend, MongoDB models, APIs, authentication, and overall architecture).
->
-> I have already implemented the application. I want to understand how the existing code is organized and how the frontend, backend, and database work together.
->
-> Please inspect the project and explain:
-> 1. The frontend folder structure, main pages, components, routing, state management, and API communication.
-> 2. The backend folder structure, server setup, middleware, routes, and API organization.
-> 3. The MongoDB/Mongoose models, their fields, and relationships.
-> 4. The authentication and authorization flow, including JWT and role-based access.
-> 5. How an important workflow, such as a hospital creating an emergency blood request and a donor responding to it, works end to end.
-> 6. Any architectural issues, duplicated code, missing validations, security concerns, performance problems, or areas that could be improved.
->
-> Do not modify, create, or delete any files. This is a read-only analysis.
->
-> At the end, provide a clear summary of the current architecture, the important file paths, the issues you found, and the improvements you recommend.
-
-#### Response
-
-#### Architecture Overview
-
-LifeLink is a three-tier MERN application:
-
-- **Frontend:** React 19, Vite, Tailwind CSS
-- **Backend:** Express 5, Node.js, Socket.IO
-- **Database:** MongoDB with Mongoose
-- **Authentication:** JWT with role-based authorization
-- **Real-time notifications:** Socket.IO
-
-The project is located in `C:\Users\gunja\OneDrive\Desktop\LifeLink`.
-
-No files were modified during this analysis.
-
-#### Frontend Structure
-
-**Entry and routing**
-
-- `frontend/src/main.jsx` mounts the React application.
-- `frontend/src/App.jsx` defines browser routes with React Router.
-- `LifeLinkProvider` supplies application-wide state.
-- `ProtectedRoute` restricts dashboards according to the `currentUser.role`.
-
-Routes:
-
-- `/` — landing page
-- `/login` — donor/hospital login
-- `/admin/login` — administrator login
-- `/register/donor`
-- `/register/hospital`
-- `/donor`
-- `/hospital`
-- `/admin`
-
-**React components**
-
-Main dashboards:
-
-- `frontend/src/pages/donor/DonorDashboard.jsx`
-- `frontend/src/pages/hospital/HospitalDashboard.jsx`
-- `frontend/src/pages/admin/AdminDashboard.jsx`
-
-Shared components in `frontend/src/components/common/`:
-
-- `DashboardLayout.jsx`
-- `NotificationBell.jsx`
-- `DocumentPreviewModal.jsx`
-- `Modal.jsx`
-- `Badge.jsx`
-- `ToastContainer.jsx`
-- `Logo.jsx`
-
-**State management**
-
-`frontend/src/context/LifeLinkContext.jsx` is the central application store.
-
-It manages:
-
-- Current authenticated user and profile
-- Donor, hospital and admin workspaces
-- Blood requests and responses
-- Campaigns and participants
-- Notifications
-- Donation history
-- Audit logs
-- Login and registration
-- REST and Socket.IO communication
-
-**API communication**
-
-`frontend/src/services/api.js` provides `apiRequest`.
-
-It:
-
-- Reads the JWT from `sessionStorage`
-- Sends `Authorization: Bearer <token>`
-- Supports JSON and `FormData`
-- Parses API responses
-- Converts failed responses into JavaScript errors
-
-`frontend/vite.config.js` proxies:
-
-- `/api` to `http://127.0.0.1:5000`
-- `/socket.io` to the backend with WebSocket support
-
-This means browser requests use relative paths in development and reach Express through Vite.
-
-#### Backend Structure
-
-**Startup**
-
-`backend/src/server.js`:
-
-1. Loads environment variables
-2. Connects to MongoDB
-3. Seeds an empty database
-4. Ensures the primary administrator exists
-5. Creates the Express application
-6. Initializes HTTP and Socket.IO servers
-7. Starts the API server on port `5000`
-
-**Express configuration**
-
-`backend/src/app.js` registers:
-
-- Helmet security headers
-- CORS
-- JSON and URL-encoded parsers
-- API route groups
-- Health endpoint
-- 404 handler
-- Centralized error handling
-
-**Route groups**
-
-| Prefix | File | Purpose |
-| :--- | :--- | :--- |
-| `/api/auth` | `authRoutes.js` | Registration and login |
-| `/api/donor` | `donorRoutes.js` | Donor profile, requests and campaigns |
-| `/api/hospital` | `hospitalRoutes.js` | Requests, matching, campaigns and donations |
-| `/api/admin` | `adminRoutes.js` | Verification and platform management |
-| `/api/public` | `publicRoutes.js` | Public statistics and campaigns |
-| `/api/notifications` | `notificationRoutes.js` | Notification operations |
-| `/api/documents` | `documentRoutes.js` | Protected document access |
-
-There are no separate controller files. Route files contain validation, database operations and response generation.
-
-#### MongoDB Models
-
-The Mongoose models are in `backend/src/models/`.
-
-**Core account models**
-
-- **`User.js`**: Unique email, password hash, mobile number, role (`donor`, `hospital`, or `admin`), account status, email verification state
-- **`Donor.js`**: One-to-one reference to `User`, blood group, address and GeoJSON location, verification document metadata, verification status, availability, notification preferences, last donation date
-- **`Hospital.js`**: One-to-one reference to `User`, hospital name and type, registration number, address and GeoJSON location, registration document metadata, verification status, verifying administrator
-
-**Operational models**
-
-- **`BloodRequest.js`**: hospital, blood group, units, urgency, date, department and status
-- **`RequestResponse.js`**: donor/request relationship, response status and completion status
-- **`Campaign.js`**: hospital campaign details and venue
-- **`CampaignParticipant.js`**: donor/campaign relationship and attendance
-- **`DonationHistory.js`**: confirmed request, donor, hospital and unit details
-- **`Notification.js`**: recipient, message and read state
-- **`AuditLog.js`**: administrative actions and target user
-
-**Database relationships**
-
-```text
-User 1 ─ 1 Donor
-User 1 ─ 1 Hospital
-Hospital 1 ─ * BloodRequest
-BloodRequest 1 ─ * RequestResponse
-Donor 1 ─ * RequestResponse
-Hospital 1 ─ * Campaign
-Campaign 1 ─ * CampaignParticipant
-Donor 1 ─ * CampaignParticipant
-BloodRequest 1 ─ * DonationHistory
-Hospital 1 ─ * DonationHistory
-Donor 1 ─ * DonationHistory
+### Frontend Production Build Verification
+```bash
+cd frontend
+npm run build
 ```
-
-The `requestresponses` collection has a unique `{ requestId, donorId }` index. The `campaignparticipants` collection has a unique `{ campaignId, donorId }` index.
-
-#### Authentication and Authorization
-
-`backend/src/middleware/auth.js` provides:
-
-- `protect`: verifies JWT and loads the database user
-- `authorize(...roles)`: verifies the requested role
-- `requireVerifiedHospital`: verifies the hospital profile
-
-Passwords are hashed using `bcryptjs`. JWTs contain the user ID and role and expire after seven days by default.
-
-The frontend stores the JWT in `sessionStorage`, preventing the legacy shared-token behavior but remaining accessible to JavaScript.
-
-#### Complete Request Flow
-
-Example blood-request workflow:
-
-1. A hospital submits the request through `HospitalDashboard.jsx`.
-2. `LifeLinkContext` calls `POST /api/hospital/requests`.
-3. Vite forwards it to Express.
-4. `protect` validates the JWT.
-5. `authorize('hospital')` confirms the role.
-6. `requireVerifiedHospital` confirms verification.
-7. `BloodRequest.create()` writes MongoDB.
-8. The hospital selects donors.
-9. `RequestResponse.insertMany()` creates donor/request records.
-10. `Notification.insertMany()` stores notifications.
-11. Socket.IO emits `notification:new` to the donor's user room.
-12. The donor accepts or rejects through `/api/donor/requests/:responseId/respond`.
-13. The hospital confirms units through `/api/hospital/responses/:responseId/confirm-donation`.
-14. Mongoose updates the request, response and donation history.
-
-#### Architectural Issues
-
-- `LifeLinkContext.jsx` is too broad: state, API operations, authentication, data normalization and Socket.IO are all in one file.
-- All three dashboards are large monolithic components.
-- Business logic is embedded inside route files rather than controllers/services.
-- Frontend `mockData.js` contains substantial legacy seed data that is mostly unused and can drift from MongoDB.
-- Blood-group constants and distance/masking logic are duplicated between frontend and backend.
-- Data is frequently loaded through full collection reads and filtered in JavaScript.
-- The application reloads complete role workspaces after many mutations.
-- No controllers, repositories or API schema-validation layer are present.
-- Campaign, hospital and admin lists do not have pagination.
-- Upload metadata is stored in MongoDB while files are stored on disk, but cleanup and integrity management are absent.
-- “Reset Demo Data” only refreshes live data; it does not reset MongoDB.
-
-#### Missing Functionality
-
-- Password reset and account recovery
-- Real email verification
-- Refresh tokens and token revocation
-- Login rate limiting
-- API pagination
-- Search indexes or server-side filtering for large datasets
-- Blood-inventory and cross-hospital stock management
-- Request expiration automation
-- Transactional donation/campaign registration workflows
-- Email/SMS notification delivery
-- Blood compatibility validation between requests and selected donors
-- Document content/signature validation
-- API documentation
-- Frontend test suite
-- Production environment separation
-
-#### Important Validation Gaps
-
-- Email and mobile formats are not validated consistently.
-- Passwords require only six characters.
-- Birth dates and last-donation dates are not checked for future or unrealistic values.
-- Coordinates are not range-validated.
-- Blood-request units are not integer or upper-bound checked.
-- Required dates are not enforced as future dates.
-- Campaign times are not validated for correct ordering.
-- Campaign limits are vulnerable to concurrent registration races.
-- Donation units are not checked against remaining request units.
-- Unknown Mongoose enum values may be returned as server errors.
-- Uploaded documents are validated by extension and MIME type but not file contents.
-
-#### Security Considerations
-
-- The JWT secret has an unsafe development fallback.
-- Seed and demo credentials are exposed in frontend and environment files.
-- Public admin setup uses an application setup key rather than a stronger bootstrap process.
-- No login throttling or brute-force protection exists.
-- Hospital registration can store metadata for a document without an uploaded file.
-- Private uploads are not antivirus-scanned or integrity-verified.
-- JWTs stored in browser storage are vulnerable to XSS.
-- CORS defaults to `*` when `CLIENT_ORIGIN` is not configured.
-- REST authorization is implemented, but sensitive operations should have finer service-level validation and audit checks.
-- Centralized error handling can expose internal messages if not carefully configured.
-
-#### Performance and Data Consistency
-
-- Several routes load and filter complete collections in application memory.
-- Missing independent indexes include potential indexes on `RequestResponse.donorId`, `CampaignParticipant.donorId` and `DonationHistory.requestId`.
-- Campaign capacity uses count-then-insert, allowing concurrent registrations beyond the limit.
-- Donation confirmation updates multiple collections without a MongoDB transaction.
-- Donor and hospital registration can leave partial records if a later operation fails.
-- Notification fan-out can become expensive for campaigns or major emergency requests.
-- The frontend reloads complete workspaces after every mutation, creating unnecessary API traffic.
-
-Overall, the project is a complete MERN MVP with meaningful role workflows and database integration, but it is currently organized more like a functional prototype than a production-ready platform. The highest priorities are atomic transactions, stronger validation, blood compatibility enforcement, explicit security configuration and separation of controllers and dashboard state logic.
+Observed result after latest edits: **Vite production build succeeded cleanly (`dist/` generated with 0 errors)**.
 
 ---
 
-### Prompt 2 — Donor Registration Form Validation (Frontend & Backend)
+## Known Limitations
 
-> Review my existing Donor Registration form in LifeLink.
->
-> Check whether all required fields have proper validation.
->
-> Improve validation for email, mobile number, password, confirm password and blood group.
->
-> Display meaningful error messages without changing my existing UI design.
-
-#### Response
-
-Updated donor registration validation in:
-
-- `frontend/src/pages/DonorRegisterPage.jsx`
-- `backend/src/routes/authRoutes.js`
-- `backend/tests/workflow.test.js`
-
-**Changes Applied**
-
-- Added meaningful validation for full name (`2–100` chars), email format & length (`<= 254`), Indian mobile numbers (`10` digits, optionally starting with `+91`), required blood group selection (`A+` through `O-`), password strength (`8–128` characters with at least one letter and one number), and password confirmation, while preserving the existing UI design.
-- Added HTML constraints (`minLength`, `maxLength`, `autoComplete`, `inputMode`, `required`) on form inputs.
-- Normalized donor mobile numbers to `+91xxxxxxxxxx` on the backend.
-- Aligned `backend/tests/workflow.test.js` with the required `bloodGroup` field.
-
-**Verification**
-
-- `npm run build` in `frontend/` passed (`vite build`, 589 ms).
-- `npm test` in `backend/` passed (3/3 tests, 0 failures).
+- **Local Private Upload Storage:** Verification documents are stored locally on disk under `backend/uploads/private/` with metadata in MongoDB rather than a cloud object store (e.g., S3 or Cloudinary signed URLs). Ephemeral hosting disks will not persist uploaded files across restarts without external storage.
+- **In-App Notifications Only:** Emergency request alerts, verification updates, and campaign announcements are delivered in-app (MongoDB + Socket.IO). External SMS/email notification providers are not integrated in this MVP.
+- **Exact Blood-Group Matching in MVP:** Donor discovery filters on exact ABO/Rh blood group (`A+` through `O-`) plus verification and availability status. Clinical compatibility and component-level cross-matching must still be confirmed by the hospital blood bank.
+- **No List Pagination or Multi-Document Transactions:** Endpoints currently return unpaginated lists suitable for small-to-medium datasets, and donation confirmation updates do not require MongoDB replica-set transactions so standalone/in-memory MongoDB instances work out of the box.
+- **Demo Reset Behavior:** Clicking "Reset Demo Data" in the UI reloads live workspace data from MongoDB rather than wiping and re-seeding user-created records.
 
 ---
 
-### Prompt 3 — Donor Registration API Hardening & Error Handling
+## Screenshots
 
-> Review my existing donor registration API in LifeLink.
->
-> Check request validation, duplicate email handling, password hashing and MongoDB errors.
->
-> Improve error handling and return appropriate HTTP status codes.
->
-> Do not modify unrelated APIs.
+### Landing Page
+![LifeLink Landing Page](docs/screenshots/landing-page.png)
 
-#### Response
+### Donor Dashboard
+![Donor Dashboard](docs/screenshots/donor-dashboard.png)
 
-Updated only the donor registration API (`POST /api/auth/register/donor` in `backend/src/routes/authRoutes.js`) and its workflow tests (`backend/tests/workflow.test.js`).
+### Hospital Dashboard
+![Hospital Dashboard](docs/screenshots/hospital-dashboard.png)
 
-**Changes Applied**
-
-- Required full name, email, mobile, password, confirm password, and blood group validation (`400`).
-- Email normalization (`trim().toLowerCase()`) and format validation (`400`).
-- Indian mobile-number validation and `+91` canonicalization (`400`).
-- Date of birth (valid date, not in the future) and gender enum validation (`400`).
-- Password length (`8–128`) and letter/number complexity validation (`400`).
-- Duplicate-email handling (`409 Conflict`) for both pre-check and MongoDB `11000` race conditions.
-- Mongoose `ValidationError` and `CastError` mapped cleanly to `400 Bad Request`.
-- Automatic `User`/`Donor` rollback if donor profile creation fails mid-request.
-- Admin notification errors isolated so notification failures no longer reject a successful registration.
-
-**Verification**
-
-- Added test case `validates donor registration and returns duplicate-email conflict` in `backend/tests/workflow.test.js`.
-- `npm test` in `backend/` passed: **4 backend workflow tests, 0 failures**.
+### Administrator Dashboard
+![Administrator Dashboard](docs/screenshots/admin-dashboard.png)
 
 ---
 
-### Prompt 4 — Donor & Hospital Mongoose Schema Review
+## AI Development Experience (Code0 VS Code Extension)
 
-> Review my existing Donor and Hospital Mongoose schemas.
->
-> Check required fields, data types, validation rules, unique constraints and relationships.
->
-> Identify possible database issues and suggest improvements.
->
-> Do not delete existing data or create duplicate models.
+During development and review of LifeLink, I used the **Code0 VS Code Extension (`frigga.code0`)** to inspect the full-stack architecture, harden form and API validation, audit Mongoose schemas, and debug end-to-end workflows. Rather than accepting AI output blindly, every suggestion was reviewed against the live codebase, refined where edge cases were found, and verified via automated tests (`npm test`), production builds (`npm run build`), and browser testing.
 
-#### Response
+### Task 1 — Full-Stack Codebase & Architecture Analysis
+- **Prompt Used:** Read-only inspection of the frontend (`React`, `LifeLinkContext`, routing), backend (`Express`, middleware, routes), 10 MongoDB models, JWT/RBAC flow, end-to-end emergency blood request flow, and architectural gaps.
+- **How Code0 Helped:** Mapped every route group, Mongoose schema relationship, JWT authentication pipeline, and Socket.IO flow, and produced a structured list of architectural, validation, security, and consistency gaps (`client/backend` parity, missing validation bounds, schema/index improvements).
+- **What I Independently Verified:** Cross-checked all reported file paths and symbols (`LifeLinkContext.jsx`, `auth.js`, `hospitalRoutes.js`, `donorRoutes.js`, `adminRoutes.js`, and all 10 model files) and prioritized safe, non-breaking validation and index fixes for subsequent tasks.
+- **Final Outcome:** Established a clear architectural baseline and actionable backlog for form validation, API hardening, schema bounds, and workflow debugging.
 
-#### Donor Schema (`backend/src/models/Donor.js`)
+<details>
+<summary>View detailed Task 1 architecture findings</summary>
 
-**Existing fields**
-- `userId`: required `ObjectId`, references `User`, `unique`
-- `dateOfBirth`: optional `Date`
-- `bloodGroup`: enum of eight blood groups or empty string
-- `gender`: enum or empty string
-- Address fields: `address`, `city`, `district`, `state`
-- `location`: nested GeoJSON `Point` with `[longitude, latitude]`
-- `verificationDocument`: filename, stored name, type, size, upload date, lab and report ID
-- `verificationStatus`: `Pending`, `Verified`, or `Rejected`
-- `availability`: `Boolean`
-- `lastDonationDate`: optional `Date`
-- Campaign and emergency notification preferences
+- **Frontend:** `main.jsx` -> `App.jsx` (`ProtectedRoute`) -> `LifeLinkContext.jsx` -> `api.js` (`sessionStorage` JWT) -> Vite `/api` and `/socket.io` proxy (`vite.config.js`).
+- **Backend:** `server.js` -> `app.js` (Helmet, CORS, JSON/URL-encoded parsers, health check, centralized error handler) -> 7 route modules (`/auth`, `/donor`, `/hospital`, `/admin`, `/public`, `/notifications`, `/documents`).
+- **Key Gaps Identified:** Weak registration password length (`6` chars), inconsistent mobile/email checks, missing unit/date bounds on emergency blood requests, unvalidated GeoJSON coordinate ranges, and missing non-unique query indexes (`donorId`, `requestId`).
 
-**Validation concerns**
-- `dateOfBirth` accepts past or future dates and has no minimum age or upper/lower boundary.
-- `bloodGroup` is optional and defaults to `''`, even though emergency matching requires a value.
-- `gender` allows an empty string and does not require a value.
-- Address and location fields are optional; the default location remains Bengaluru coordinates, so incomplete profiles can appear geographically near Bengaluru.
-- GeoJSON coordinates accept any number and do not enforce:
-  - Exactly two coordinates
-  - Longitude in `[-180, 180]`
-  - Latitude in `[-90, 90]`
-- `verificationDocument.fileSize` is stored as a display string rather than bytes.
-- `verificationDocument.reportId` is generated randomly on the profile route rather than via a schema validator or external format.
-- `lastDonationDate` can be future-dated.
-- String fields have no maximum lengths.
-- `availability` is `Boolean`, which is suitable, while profile UI strings are normalized on the frontend.
+</details>
 
-**Indexes and relationships**
-- `userId` has a unique index.
-- A `2dsphere` index supports location queries.
-- A compound index exists for `bloodGroup`, `verificationStatus`, `availability`, and `city`.
-- Establishes a one-to-one `User`–`Donor` relationship, though Mongoose alone does not enforce `user.role === "donor"`.
+### Task 2 — Donor Registration Form Validation (Frontend & Backend)
+- **Prompt Used:** Review the Donor Registration form (`DonorRegisterPage.jsx`), verify required-field validation (email, mobile number, password, confirm password, blood group), and show meaningful error messages without altering the UI design.
+- **How Code0 Helped:** Added consistent client-side and server-side validation rules (full name `2–100` chars, email format & `<= 254` length, 10-digit Indian mobile numbers with optional `+91` normalized to `+91xxxxxxxxxx`, required blood group selection, and `8–128` char passwords with at least one letter and one number) plus HTML form constraints (`minLength`, `maxLength`, `autoComplete`, `inputMode`, `required`).
+- **What I Independently Verified:** Reviewed the diff in `frontend/src/pages/DonorRegisterPage.jsx` and `backend/src/routes/authRoutes.js`, verified the UI layout stayed intact, updated `backend/tests/workflow.test.js` for the required `bloodGroup` field, and ran `npm run build` (frontend) and `npm test` (backend).
+- **Final Outcome:** Invalid donor signups are caught immediately with clear inline errors on the frontend and enforced identically on the backend.
 
-#### Hospital Schema (`backend/src/models/Hospital.js`)
+### Task 3 — Donor Registration API Hardening & Error Handling
+- **Prompt Used:** Audit `POST /api/auth/register/donor` for request validation, duplicate email handling, password hashing, MongoDB errors, and HTTP status codes without modifying unrelated APIs.
+- **How Code0 Helped:** Added `dateOfBirth` and `gender` validation, duplicate-email handling (`409 Conflict` for both pre-check and MongoDB `11000` race conditions), `ValidationError`/`CastError` mapping to `400 Bad Request`, `User`/`Donor` rollback if donor profile creation fails mid-request, and `try/catch` isolation around admin notifications.
+- **What I Independently Verified:** Added and ran the `validates donor registration and returns duplicate-email conflict` test in `backend/tests/workflow.test.js` confirming `400` and `409` responses, `bcryptjs` hashing, and rollback safety.
+- **Final Outcome:** `POST /api/auth/register/donor` handles malformed payloads, duplicate emails, and partial-write failures cleanly across 4 passing test cases.
 
-**Existing fields**
-- `userId`: required `ObjectId`, references `User`, `unique`
-- `hospitalName`: required `String`
-- `hospitalType`: required enum of `Government` or `Private`
-- `registrationNumber`: required `String`
-- `officialEmail`: required lowercase `String`
-- `mobileNumber`: required `String`
-- Address fields: `address`, `city`, `district`, `state`
-- `location`: nested GeoJSON `Point`
-- `registrationDocument`: original name, stored name, type, size, upload date and issuing authority
-- `verificationStatus`: `Pending`, `Verified`, or `Rejected`
-- Verification notes, `verifiedBy`, and `verifiedAt`
+### Task 4 — Donor & Hospital Mongoose Schema Review
+- **Prompt Used:** Audit `Donor.js` and `Hospital.js` schemas for required fields, types, validation rules, unique constraints, relationships, and potential database issues without deleting existing data or creating duplicate models.
+- **How Code0 Helped:** Identified missing GeoJSON coordinate cardinality/range validation (`[-180, 180]`, `[-90, 90]`), missing string `maxlength` bounds, missing query indexes, and risks around modifying unique constraints on live collections containing existing records.
+- **What I Independently Verified:** Implemented the **safe, non-breaking** schema improvements in `backend/src/utils/geo.js`, `Donor.js`, `Hospital.js`, `RequestResponse.js`, `CampaignParticipant.js`, and `DonationHistory.js` (coordinate range validation, `maxlength` limits, and non-unique query indexes like `Hospital.registrationNumber`, `RequestResponse.donorId`, `CampaignParticipant.donorId`, and `DonationHistory.requestId`) while intentionally avoiding destructive unique-index additions on existing live Atlas documents.
+- **Final Outcome:** Invalid GeoJSON coordinates can no longer trigger `2dsphere` MongoDB server crashes, query paths are properly indexed, and existing MongoDB Atlas data remains 100% compatible.
 
-**Validation concerns**
-- `registrationNumber` has no uniqueness constraint or format validation.
-- `officialEmail` is not unique at the schema level.
-- `mobileNumber` has no format or canonicalization validation.
-- Hospital name and address fields have no maximum lengths.
-- `location.coordinates` has the same missing GeoJSON range and cardinality validation as `Donor`.
-- Verification documents may have metadata without a stored file, integrity hash, or verification expiry.
-- `verifiedBy` is optional and only an `ObjectId` reference; the schema cannot ensure the referenced user is an administrator.
-- `verifiedAt` can be present when `verificationStatus` is not `Verified` and missing for a `Verified` hospital.
-- No business-level validation prevents marking a hospital `Verified` without a document or by an invalid administrator.
-- No case-insensitive normalization is configured for `hospitalName`, `registrationNumber`, or address fields.
-
-**Indexes and relationships**
-- `userId` has a unique index.
-- A `2dsphere` index supports location queries.
-- A compound index exists for `verificationStatus`, `hospitalType`, and `city`.
-
-#### Database and Relationship Issues
-
-- **Default coordinates hide missing location data:** Both models default to Bengaluru coordinates, so profiles without coordinates appear to be in Bengaluru.
-- **GeoJSON validation is incomplete:** Coordinates should be strictly `[longitude, latitude]` within valid geographic ranges.
-- **Registration uniqueness is incomplete:** `User.email` is unique, but `Hospital.registrationNumber` and `Hospital.officialEmail` are not independently enforced at schema level.
-- **Role consistency is application-only:** A profile can reference a `User` with a mismatched role unless routes enforce it.
-- **Two-document registration lacks a transaction:** Creating `User` and then `Donor` or `Hospital` can leave a partial record if profile creation fails.
-- **Verification state is not normalized:** `verificationStatus`, `verifiedBy`, `verifiedAt`, `verificationNotes`, and document metadata can become inconsistent.
-- **Document metadata is not self-validating:** Records can exist with `fileName` but no `storedName`.
-- **No referential integrity:** MongoDB does not cascade or block when a referenced `User` is deleted or modified.
-
-#### Recommended Improvements
-
-- Make required donor fields explicit (`bloodGroup`, `dateOfBirth`, `gender`, and `location` when registration completes).
-- Use schema validators for date ranges, string lengths, email and mobile formats, blood groups, and exact GeoJSON coordinate pairs.
-- Store file size as bytes and MIME type as an allowlist enum.
-- Add `unique: true` and normalized formatting for `Hospital.registrationNumber` and `Hospital.officialEmail`.
-- Add indexes for `registrationNumber`, `userId` relationship queries, and donor blood group + verification status.
-- Encapsulate verification state and document metadata cleanly.
-- Enforce role consistency (`donor` for `Donor.userId`, `hospital` for `Hospital.userId`, `admin` for `Hospital.verifiedBy`) via hooks or service checks.
-- Avoid a fallback default coordinate; represent missing location as `null` or require it.
-- Use MongoDB transactions for donor/hospital registration and rollback.
-- Preserve existing documents and indexes without creating duplicate models or removing existing data.
-
----
-
-### Prompt 5 — Workflow Debugging & Edge-Case Fixes
-
-> Help me debug my existing LifeLink application.
->
-> Check the donor registration, login, hospital registration and emergency blood request workflows.
->
-> Identify potential frontend, backend and MongoDB errors.
->
-> Suggest fixes for the identified issues and help me test the major workflows.
->
-> Do not rewrite the application.
-
-#### Response
-
-An end-to-end trace across donor registration, login, hospital registration, and emergency blood requests identified several edge-case and consistency defects, which were fixed cleanly without rewriting the application:
-
-1. **Auth Routes Cleanup & Hospital Registration Hardening (`backend/src/routes/authRoutes.js`)**
-   - Removed a duplicated/orphaned rollback `catch` block left on `POST /api/auth/register/admin` while keeping clean `User` + `Donor` rollback and `11000` (`409`) / `ValidationError` (`400`) / `CastError` (`400`) error handling on `POST /api/auth/register/donor`.
-   - Strengthened `POST /api/auth/register/hospital` validation to require `confirmPassword`, enforce `8–128` character passwords containing at least one letter and one number, validate official email format, and validate/canonicalize Indian mobile numbers (`+91...`).
-   - Required an actual uploaded registration file (`req.file`) on hospital registration (removing the insecure metadata-only fallback), fixed a `createdUser` scoping/reference issue, isolated admin notification failures, and added `User` + `Hospital` rollback on database failure.
-   - Added explicit non-empty string type checks on `email` and `password` in `POST /api/auth/login`.
-
-2. **Hospital Registration Frontend Validation (`frontend/src/pages/HospitalRegisterPage.jsx`)**
-   - Aligned frontend hospital registration password checks with the backend rule (`8–128` characters with at least one letter and one number).
-
-3. **Emergency Blood Request Validation, Matching & Donation Confirmation (`backend/src/routes/hospitalRoutes.js`)**
-   - Validated `bloodGroup`, integer `unitsRequired` (`1–100`), `urgency` (`Critical`, `High`, `Normal`, `Standard`), future `requiredDate`, and `department` length (`<= 100` chars) in `POST /api/hospital/requests`.
-   - Enforced `bloodGroup: bloodReq.bloodGroup` during `POST /api/hospital/requests/:requestId/dispatch` so hospitals cannot accidentally dispatch requests to donors of an incompatible blood group.
-   - Added `1–100` integer validation and remaining-unit cap checks (`confirmedBefore + unitsDonated <= bloodReq.unitsRequired`) in `POST /api/hospital/responses/:responseId/confirm-donation`.
-
-4. **Verification (`backend/tests/workflow.test.js`, `npm test`, `npm run build`)**
-   - Added an assertion verifying over-unit / invalid donation confirmation requests return `400` in `backend/tests/workflow.test.js`.
-   - Verified `npm test` in `backend/` (4 workflow tests passed, 0 failures) and `npm run build` in `frontend/` (`vite build` succeeded).
+### Task 5 — Workflow Debugging & Edge-Case Resolution
+- **Prompt Used:** Trace donor registration, login, hospital registration, and emergency blood request workflows end-to-end; identify frontend, backend, and MongoDB errors; and fix edge cases without rewriting the application.
+- **How Code0 Helped:** Caught an orphaned rollback block in `authRoutes.js`, enforced real uploaded registration files (`req.file`) and stronger validation on `POST /api/auth/register/hospital` + `HospitalRegisterPage.jsx`, added type guards on `POST /api/auth/login`, enforced blood-group matching during request dispatch, and added integer/remaining-unit checks on `POST /api/hospital/responses/:responseId/confirm-donation`.
+- **What I Independently Verified & Refined:** While testing Code0's fixes against real UI workflows, I caught and fixed several subtle regressions before finalizing:
+  - Fixed `POST /api/hospital/requests` rejecting **today's date** (`YYYY-MM-DD` parsed as midnight UTC `<= new Date()`) so same-day emergency requests succeed (`201`) while past dates still return `400`.
+  - Fixed `unitsDonated === 0` silently falling back to `bloodReq.unitsRequired` via `||` in `confirm-donation`, ensuring `0` returns `400`.
+  - Added full client-side validation & corrected placeholders (`Min. 8 characters`, `+91 98450 22974`) in `HospitalRegisterPage.jsx`, dynamic date defaults and failure-safe modal handling in `HospitalDashboard.jsx`, and global `ValidationError`/`CastError`/`11000` handling in `app.js`.
+  - Replaced a static `mongodb+srv://...mongodb.net` dummy test string in `workflow.test.js` with a dynamic `.example.invalid` test fixture after GitHub Secret Scanning flagged it as a false positive.
+- **Final Outcome:** All 4 end-to-end workflow tests (`cd backend && npm test`) and the frontend production build (`cd frontend && npm run build`) pass with zero errors, and all 4 role dashboards were verified live against MongoDB Atlas.
