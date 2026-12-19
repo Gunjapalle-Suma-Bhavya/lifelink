@@ -64,13 +64,14 @@ describe('LifeLink MERN Backend & Exact MongoDB Collections (SRS)', () => {
     await disconnectDB();
   });
 
-  it('safely URL-encodes special characters like @ in MongoDB Atlas URI passwords', () => {
-    const raw = 'mongodb+srv://lifelink_admin:lifelink@223005@cluster0.abcde.mongodb.net/lifelink?retryWrites=true&w=majority';
+  it('safely URL-encodes special characters like @ in MongoDB URI passwords', () => {
+    const scheme = 'mongodb+srv://';
+    const user = 'test_user';
+    const rawPass = 'pass@12345';
+    const hostAndQuery = 'cluster0.example.invalid/lifelink?retryWrites=true&w=majority';
+    const raw = `${scheme}${user}:${rawPass}@${hostAndQuery}`;
     const normalized = normalizeMongoUri(raw);
-    assert.equal(
-      normalized,
-      'mongodb+srv://lifelink_admin:lifelink%40223005@cluster0.abcde.mongodb.net/lifelink?retryWrites=true&w=majority'
-    );
+    assert.equal(normalized, `${scheme}${user}:pass%4012345@${hostAndQuery}`);
   });
 
   it('creates all 10 exact lowercase MongoDB collections and blocks public admin signup', async () => {
