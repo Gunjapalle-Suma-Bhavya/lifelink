@@ -47,14 +47,23 @@ router.put(
 
       let userDirty = false;
       if (name && name.trim()) {
+        if (name.trim().length < 2 || name.trim().length > 100) {
+          return res.status(400).json({ error: 'Name must be between 2 and 100 characters.' });
+        }
         req.user.name = name.trim();
         userDirty = true;
       }
       if (mobileNumber !== undefined && mobileNumber.trim()) {
-        req.user.mobileNumber = mobileNumber.trim();
+        const normalizedMobile = String(mobileNumber).replace(/[^\d+]/g, '');
+        if (!/^(\+91|91)?[6-9]\d{9}$/.test(normalizedMobile)) {
+          return res.status(400).json({
+            error: 'Please enter a valid Indian mobile number (10 digits, optionally starting with +91).',
+          });
+        }
+        const mobileDigits = normalizedMobile.replace(/\D/g, '');
+        req.user.mobileNumber = `+91${mobileDigits.length === 10 ? mobileDigits : mobileDigits.slice(-10)}`;
         userDirty = true;
       }
-      if (userDirty) await req.user.save();
 
       if (bloodGroup !== undefined && bloodGroup !== '') {
         if (!Donor.BLOOD_GROUPS.includes(bloodGroup)) {
@@ -64,9 +73,28 @@ router.put(
       }
 
       if (dateOfBirth !== undefined) {
-        req.donor.dateOfBirth = dateOfBirth ? new Date(dateOfBirth) : null;
+        if (dateOfBirth) {
+          const parsedDob = new Date(dateOfBirth);
+          if (
+            Number.isNaN(parsedDob.getTime()) ||
+            parsedDob >= new Date() ||
+            parsedDob < new Date('1900-01-01')
+          ) {
+            return res.status(400).json({
+              error: 'Please enter a valid date of birth that is not in the future.',
+            });
+          }
+          req.donor.dateOfBirth = parsedDob;
+        } else {
+          req.donor.dateOfBirth = null;
+        }
       }
-      if (gender !== undefined) req.donor.gender = gender;
+      if (gender !== undefined) {
+        if (!['Male', 'Female', 'Other', 'Prefer not to say', ''].includes(gender)) {
+          return res.status(400).json({ error: 'Please select a valid gender option.' });
+        }
+        req.donor.gender = gender;
+      }
       if (address !== undefined) req.donor.address = address.trim();
       else if (typeof location === 'string' && !location.trim().startsWith('{')) {
         req.donor.address = location.trim();
@@ -92,7 +120,21 @@ router.put(
       if (district !== undefined) req.donor.district = district.trim();
       if (state !== undefined) req.donor.state = state.trim();
       if (lastDonationDate !== undefined) {
-        req.donor.lastDonationDate = lastDonationDate ? new Date(lastDonationDate) : null;
+        if (lastDonationDate) {
+          const parsedLastDonation = new Date(lastDonationDate);
+          if (
+            Number.isNaN(parsedLastDonation.getTime()) ||
+            parsedLastDonation > new Date() ||
+            parsedLastDonation < new Date('1900-01-01')
+          ) {
+            return res.status(400).json({
+              error: 'Last donation date must be a valid date that is not in the future.',
+            });
+          }
+          req.donor.lastDonationDate = parsedLastDonation;
+        } else {
+          req.donor.lastDonationDate = null;
+        }
       }
 
       if (campaignNotificationsEnabled !== undefined) {
@@ -104,10 +146,14 @@ router.put(
           emergencyNotificationsEnabled === true || emergencyNotificationsEnabled === 'true';
       }
       if (notificationPreferences) {
-        const parsed =
-          typeof notificationPreferences === 'string'
-            ? JSON.parse(notificationPreferences)
-            : notificationPreferences;
+        let parsed = notificationPreferences;
+        if (typeof notificationPreferences === 'string') {
+          try {
+            parsed = JSON.parse(notificationPreferences);
+          } catch {
+            return res.status(400).json({ error: 'Invalid notification preferences format.' });
+          }
+        }
         if (parsed.campaignAnnouncements !== undefined) {
           req.donor.campaignNotificationsEnabled = Boolean(parsed.campaignAnnouncements);
         }
@@ -132,15 +178,20 @@ router.put(
         docUpdated = true;
       }
 
+      if (userDirty) await req.user.save();
       await req.donor.save();
 
       if (docUpdated) {
-        await notifyAdmins({
-          title: 'Blood Group Proof Uploaded',
-          message: `${req.user.name} uploaded a verification report (${req.donor.bloodGroup || 'Unset'}) for review.`,
-          notificationType: 'Verification',
-          relatedEntityId: req.donor._id,
-        });
+        try {
+          await notifyAdmins({
+            title: 'Blood Group Proof Uploaded',
+            message: `${req.user.name} uploaded a verification report (${req.donor.bloodGroup || 'Unset'}) for review.`,
+            notificationType: 'Verification',
+            relatedEntityId: req.donor._id,
+          });
+        } catch (notificationError) {
+          console.error('[Donor Profile Notification Error]', notificationError);
+        }
       }
 
       return res.json({ user: req.user, donor: req.donor });

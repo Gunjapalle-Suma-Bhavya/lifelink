@@ -57,11 +57,16 @@ export function HospitalDashboard() {
   const [editingCampId, setEditingCampId] = useState(null);
   const [participantsModalCampId, setParticipantsModalCampId] = useState(null);
 
+  const getOffsetDateInput = (days = 0) => {
+    const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 10);
+  };
+
   const [reqForm, setReqForm] = useState({
     patientReference: '',
     bloodGroup: 'O+',
     unitsRequired: 1,
-    requiredDate: '2026-12-20',
+    requiredDate: getOffsetDateInput(0),
     urgency: 'High',
     department: '',
     additionalNotes: '',
@@ -69,7 +74,7 @@ export function HospitalDashboard() {
 
   const emptyCampForm = {
     campaignName: '',
-    campaignDate: '2026-12-28',
+    campaignDate: getOffsetDateInput(7),
     startTime: '09:00',
     endTime: '16:00',
     venue: '',
@@ -182,9 +187,10 @@ export function HospitalDashboard() {
       return;
     }
     const created = await createBloodRequest(currentHospital._id, reqForm);
-    if (created?._id) {
-      setSelectedRequestForMatch(created._id);
+    if (!created?._id) {
+      return;
     }
+    setSelectedRequestForMatch(created._id);
     setSelectedDonorIds([]);
     setShowRequestModal(false);
     setActiveTab('requests');
@@ -192,7 +198,7 @@ export function HospitalDashboard() {
       patientReference: '',
       bloodGroup: 'O+',
       unitsRequired: 1,
-      requiredDate: '2026-12-20',
+      requiredDate: getOffsetDateInput(0),
       urgency: 'High',
       department: '',
       additionalNotes: '',
@@ -1111,6 +1117,7 @@ export function HospitalDashboard() {
               </label>
               <input
                 type="date"
+                min={getOffsetDateInput(0)}
                 required
                 value={reqForm.requiredDate}
                 onChange={(e) => setReqForm({ ...reqForm, requiredDate: e.target.value })}

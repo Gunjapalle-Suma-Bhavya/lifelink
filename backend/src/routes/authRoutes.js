@@ -138,7 +138,10 @@ router.post('/register/donor', async (req, res, next) => {
     }
 
     const dob = req.body.dateOfBirth ? new Date(req.body.dateOfBirth) : null;
-    if (req.body.dateOfBirth && (Number.isNaN(dob?.getTime()) || dob >= new Date())) {
+    if (
+      req.body.dateOfBirth &&
+      (Number.isNaN(dob?.getTime()) || dob >= new Date() || dob < new Date('1900-01-01'))
+    ) {
       return res.status(400).json({
         error: 'Please enter a valid date of birth that is not in the future.',
       });
@@ -256,23 +259,30 @@ router.post(
       } = req.body;
 
       if (
-        !hospitalName ||
+        !String(hospitalName || '').trim() ||
         !hospitalType ||
-        !email ||
-        !mobileNumber ||
-        !address ||
-        !city ||
-        !district ||
-        !state ||
-        !registrationNumber ||
-        !password
+        !String(email || '').trim() ||
+        !String(mobileNumber || '').trim() ||
+        !String(address || '').trim() ||
+        !String(city || '').trim() ||
+        !String(district || '').trim() ||
+        !String(state || '').trim() ||
+        !String(registrationNumber || '').trim() ||
+        !password ||
+        !confirmPassword
       ) {
         return res.status(400).json({ error: 'All hospital registration fields are required.' });
+      }
+      if (String(hospitalName).trim().length < 2 || String(hospitalName).trim().length > 150) {
+        return res.status(400).json({ error: 'Hospital name must be between 2 and 150 characters.' });
+      }
+      if (String(registrationNumber).trim().length < 3 || String(registrationNumber).trim().length > 80) {
+        return res.status(400).json({ error: 'Hospital registration number must be between 3 and 80 characters.' });
       }
       if (!['Government', 'Private'].includes(hospitalType)) {
         return res.status(400).json({ error: 'Hospital type must be Government or Private.' });
       }
-      if (confirmPassword !== undefined && password !== confirmPassword) {
+      if (password !== confirmPassword) {
         return res.status(400).json({ error: 'Passwords do not match.' });
       }
       if (password.length < 8 || password.length > 128) {
@@ -352,7 +362,7 @@ router.post(
         hospitalType,
         registrationNumber: registrationNumber.trim(),
         officialEmail: normalizedEmail,
-        mobileNumber: mobileNumber.trim(),
+        mobileNumber: canonicalMobile,
         address: address.trim(),
         city: city.trim(),
         district: district.trim(),

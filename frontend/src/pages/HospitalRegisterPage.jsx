@@ -8,6 +8,8 @@ import { validateDocumentFile } from '../utils/helpers';
 export function HospitalRegisterPage() {
   const { registerHospital, pushToast } = useLifeLink();
   const navigate = useNavigate();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const mobilePattern = /^(\+91|91)?[6-9]\d{9}$/;
   const [form, setForm] = useState({
     hospitalName: '',
     contactPersonName: '',
@@ -70,8 +72,51 @@ export function HospitalRegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!docMeta) {
-      setError('Please upload a supporting hospital registration document (PDF, JPG, or PNG).');
+    const hospitalName = form.hospitalName.trim();
+    const contactPersonName = form.contactPersonName.trim();
+    const email = form.email.trim();
+    const normalizedMobile = form.mobileNumber.replace(/[^\d+]/g, '');
+    const registrationNumber = form.registrationNumber.trim();
+
+    if (hospitalName.length < 2 || hospitalName.length > 150) {
+      setError('Hospital name must be between 2 and 150 characters.');
+      return;
+    }
+    if (contactPersonName.length < 2 || contactPersonName.length > 100) {
+      setError('Contact person name must be between 2 and 100 characters.');
+      return;
+    }
+    if (!emailPattern.test(email) || email.length > 254) {
+      setError('Please enter a valid official email address.');
+      return;
+    }
+    if (!mobilePattern.test(normalizedMobile)) {
+      setError('Please enter a valid Indian mobile number (10 digits, optionally starting with +91).');
+      return;
+    }
+    if (
+      !form.address.trim() ||
+      !form.city.trim() ||
+      !form.district.trim() ||
+      !form.stateName.trim()
+    ) {
+      setError('Address, city, district, and state are required.');
+      return;
+    }
+    if (registrationNumber.length < 3 || registrationNumber.length > 80) {
+      setError('Hospital registration number must be between 3 and 80 characters.');
+      return;
+    }
+    if (form.lat !== '' || form.lng !== '') {
+      const lat = Number(form.lat);
+      const lng = Number(form.lng);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+        setError('Please enter valid GPS coordinates (latitude -90 to 90, longitude -180 to 180).');
+        return;
+      }
+    }
+    if (!docFile || !docMeta) {
+      setError('Please upload a supporting hospital registration document (PDF, JPG, PNG, or WEBP).');
       return;
     }
     if (form.password.length < 8 || form.password.length > 128) {
@@ -187,7 +232,7 @@ export function HospitalRegisterPage() {
                 required
                 value={form.mobileNumber}
                 onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
-                placeholder="+91 80 2297 4400"
+                placeholder="+91 98450 22974"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#E2DFD7] text-sm focus:outline-none focus:border-[#EE4B56]"
               />
             </div>
@@ -325,9 +370,11 @@ export function HospitalRegisterPage() {
               <input
                 type="password"
                 required
+                minLength={8}
+                maxLength={128}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Min. 6 characters"
+                placeholder="Min. 8 characters"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#E2DFD7] text-sm focus:outline-none focus:border-[#EE4B56]"
               />
             </div>
@@ -338,6 +385,8 @@ export function HospitalRegisterPage() {
               <input
                 type="password"
                 required
+                minLength={8}
+                maxLength={128}
                 value={form.confirmPassword}
                 onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
                 placeholder="Re-enter password"

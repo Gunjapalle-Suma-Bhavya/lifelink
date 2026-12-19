@@ -39,5 +39,6 @@ const requestResponseSchema = new mongoose.Schema(
 );
 
 requestResponseSchema.index({ requestId: 1, donorId: 1 }, { unique: true });
+requestResponseSchema.index({ donorId: 1 });
 
 module.exports = mongoose.model('RequestResponse', requestResponseSchema);

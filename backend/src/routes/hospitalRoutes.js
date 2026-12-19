@@ -115,8 +115,12 @@ router.post('/requests', requireVerifiedHospital, async (req, res, next) => {
       return res.status(400).json({ error: 'Urgency must be Critical, High, or Normal.' });
     }
     const parsedRequiredDate = new Date(requiredDate);
-    if (Number.isNaN(parsedRequiredDate.getTime()) || parsedRequiredDate <= new Date()) {
-      return res.status(400).json({ error: 'Required date must be a valid future date.' });
+    const dateDeadline =
+      typeof requiredDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(requiredDate.trim())
+        ? new Date(`${requiredDate.trim()}T23:59:59.999Z`)
+        : parsedRequiredDate;
+    if (Number.isNaN(parsedRequiredDate.getTime()) || dateDeadline.getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Required date cannot be in the past.' });
     }
     if (department.trim().length > 100) {
       return res.status(400).json({ error: 'Department must be 100 characters or fewer.' });
@@ -348,7 +352,11 @@ router.post('/responses/:responseId/confirm-donation', requireVerifiedHospital, 
       return res.status(400).json({ error: 'Donation already confirmed.' });
     }
 
-    const unitsDonated = Number(req.body.unitsDonated || bloodReq.unitsRequired || 1);
+    const rawUnits = req.body.unitsDonated;
+    const unitsDonated =
+      rawUnits !== undefined && rawUnits !== null && rawUnits !== ''
+        ? Number(rawUnits)
+        : bloodReq.unitsRequired || 1;
     if (!Number.isInteger(unitsDonated) || unitsDonated < 1 || unitsDonated > 100) {
       return res.status(400).json({ error: 'Units donated must be a whole number between 1 and 100.' });
     }
@@ -392,24 +400,28 @@ router.post('/responses/:responseId/confirm-donation', requireVerifiedHospital, 
       await donor.save();
     }
 
-    await createAndEmitNotifications(
-      [
-        donor && {
-          recipientId: donor.userId,
-          title: 'Official Donation Confirmed',
-          message: `${req.hospital.hospitalName} confirmed your ${unitsDonated} unit(s) ${donor.bloodGroup} donation. Recorded in official history.`,
-          notificationType: 'Donation',
-          relatedEntityId: historyEntry._id,
-        },
-        {
-          recipientId: req.user._id,
-          title: 'Donation Record Logged',
-          message: `Confirmed ${unitsDonated} unit(s) donation for request ${bloodReq.department}.`,
-          notificationType: 'Donation',
-          relatedEntityId: historyEntry._id,
-        },
-      ].filter(Boolean)
-    );
+    try {
+      await createAndEmitNotifications(
+        [
+          donor && {
+            recipientId: donor.userId,
+            title: 'Official Donation Confirmed',
+            message: `${req.hospital.hospitalName} confirmed your ${unitsDonated} unit(s) ${donor.bloodGroup} donation. Recorded in official history.`,
+            notificationType: 'Donation',
+            relatedEntityId: historyEntry._id,
+          },
+          {
+            recipientId: req.user._id,
+            title: 'Donation Record Logged',
+            message: `Confirmed ${unitsDonated} unit(s) donation for request ${bloodReq.department}.`,
+            notificationType: 'Donation',
+            relatedEntityId: historyEntry._id,
+          },
+        ].filter(Boolean)
+      );
+    } catch (notificationError) {
+      console.error('[Donation Confirmation Notification Error]', notificationError);
+    }
 
     return res.status(201).json({ donation: historyEntry, response: resp });
   } catch (err) {
@@ -474,6 +486,25 @@ router.post('/campaigns', requireVerifiedHospital, async (req, res, next) => {
       return res.status(400).json({ error: 'All required campaign fields must be provided.' });
     }
 
+    const parsedCampDate = new Date(campaignDate);
+    if (Number.isNaN(parsedCampDate.getTime())) {
+      return res.status(400).json({ error: 'Please provide a valid campaign date.' });
+    }
+    if (/^\d{2}:\d{2}$/.test(startTime) && /^\d{2}:\d{2}$/.test(endTime) && endTime <= startTime) {
+      return res.status(400).json({ error: 'Campaign end time must be after start time.' });
+    }
+    const parsedLimit =
+      registrationLimit !== undefined && registrationLimit !== null && registrationLimit !== ''
+        ? Number(registrationLimit)
+        : null;
+    if (parsedLimit !== null && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
+      return res.status(400).json({ error: 'Registration limit must be a positive whole number.' });
+    }
+    const parsedRadius = radiusKm !== undefined && radiusKm !== '' ? Number(radiusKm) : 25;
+    if (!Number.isFinite(parsedRadius) || parsedRadius < 1 || parsedRadius > 500) {
+      return res.status(400).json({ error: 'Notification radius must be between 1 and 500 km.' });
+    }
+
     const camp = await Campaign.create({
       hospitalId: req.hospital._id,
       campaignName: campaignName.trim(),
@@ -483,18 +514,22 @@ router.post('/campaigns', requireVerifiedHospital, async (req, res, next) => {
       district: district.trim(),
       state: state.trim(),
       location: toGeoPoint(location, req.hospital.location?.coordinates),
-      campaignDate: new Date(campaignDate),
+      campaignDate: parsedCampDate,
       startTime,
       endTime,
       contactPerson: contactPerson.trim(),
       contactNumber: contactNumber.trim(),
-      registrationLimit: registrationLimit ? Number(registrationLimit) : null,
-      radiusKm: Number(radiusKm || 25),
+      registrationLimit: parsedLimit,
+      radiusKm: parsedRadius,
       campaignStatus: publishNow ? 'Published' : 'Draft',
     });
 
     if (camp.campaignStatus === 'Published') {
-      await notifyNearbyDonorsForCampaign(camp, req.hospital);
+      try {
+        await notifyNearbyDonorsForCampaign(camp, req.hospital);
+      } catch (notificationError) {
+        console.error('[Campaign Notification Error]', notificationError);
+      }
     }
 
     return res.status(201).json({ campaign: camp });

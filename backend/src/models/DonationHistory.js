@@ -48,5 +48,6 @@ const donationHistorySchema = new mongoose.Schema(
 );
 
 donationHistorySchema.index({ donorId: 1, hospitalId: 1, confirmedAt: -1 });
+donationHistorySchema.index({ requestId: 1, confirmationStatus: 1 });
 
 module.exports = mongoose.model('DonationHistory', donationHistorySchema);

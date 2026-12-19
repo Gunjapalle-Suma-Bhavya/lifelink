@@ -34,5 +34,6 @@ const campaignParticipantSchema = new mongoose.Schema(
 );
 
 campaignParticipantSchema.index({ campaignId: 1, donorId: 1 }, { unique: true });
+campaignParticipantSchema.index({ donorId: 1 });
 
 module.exports = mongoose.model('CampaignParticipant', campaignParticipantSchema);

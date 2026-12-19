@@ -11,6 +11,21 @@ const geoPointSchema = new mongoose.Schema(
     coordinates: {
       type: [Number],
       default: [77.5946, 12.9716],
+      validate: {
+        validator(coords) {
+          return (
+            Array.isArray(coords) &&
+            coords.length === 2 &&
+            Number.isFinite(coords[0]) &&
+            Number.isFinite(coords[1]) &&
+            coords[0] >= -180 &&
+            coords[0] <= 180 &&
+            coords[1] >= -90 &&
+            coords[1] <= 90
+          );
+        },
+        message: 'Hospital location coordinates must be valid [longitude, latitude] numbers.',
+      },
     },
   },
   { _id: false }
@@ -28,6 +43,7 @@ const hospitalSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 150,
     },
     hospitalType: {
       type: String,
@@ -38,37 +54,44 @@ const hospitalSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 80,
     },
     officialEmail: {
       type: String,
       required: true,
       lowercase: true,
       trim: true,
+      maxlength: 254,
     },
     mobileNumber: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 20,
     },
     address: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 300,
     },
     city: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 100,
     },
     district: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 100,
     },
     state: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 100,
     },
     location: {
       type: geoPointSchema,
@@ -109,5 +132,6 @@ const hospitalSchema = new mongoose.Schema(
 
 hospitalSchema.index({ location: '2dsphere' });
 hospitalSchema.index({ verificationStatus: 1, hospitalType: 1, city: 1 });
+hospitalSchema.index({ registrationNumber: 1 });
 
 module.exports = mongoose.model('Hospital', hospitalSchema);

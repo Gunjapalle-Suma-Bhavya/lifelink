@@ -28,15 +28,31 @@ function calculateDistanceKm(loc1, loc2) {
   return Number((R * c).toFixed(1));
 }
 
+function isValidLngLat(lng, lat) {
+  return (
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    lat >= -90 &&
+    lat <= 90
+  );
+}
+
 function toGeoPoint(input, fallback = [77.5946, 12.9716]) {
   if (input?.type === 'Point' && Array.isArray(input.coordinates) && input.coordinates.length === 2) {
-    return {
-      type: 'Point',
-      coordinates: [Number(input.coordinates[0]), Number(input.coordinates[1])],
-    };
+    const lng = Number(input.coordinates[0]);
+    const lat = Number(input.coordinates[1]);
+    if (isValidLngLat(lng, lat)) {
+      return { type: 'Point', coordinates: [lng, lat] };
+    }
   }
-  if (typeof input?.lng === 'number' && typeof input?.lat === 'number') {
-    return { type: 'Point', coordinates: [input.lng, input.lat] };
+  if (input?.lng !== undefined && input?.lat !== undefined && input?.lng !== '' && input?.lat !== '') {
+    const lng = Number(input.lng);
+    const lat = Number(input.lat);
+    if (isValidLngLat(lng, lat)) {
+      return { type: 'Point', coordinates: [lng, lat] };
+    }
   }
   return { type: 'Point', coordinates: fallback };
 }

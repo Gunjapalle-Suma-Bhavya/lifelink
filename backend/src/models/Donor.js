@@ -13,6 +13,21 @@ const geoPointSchema = new mongoose.Schema(
     coordinates: {
       type: [Number],
       default: [77.5946, 12.9716],
+      validate: {
+        validator(coords) {
+          return (
+            Array.isArray(coords) &&
+            coords.length === 2 &&
+            Number.isFinite(coords[0]) &&
+            Number.isFinite(coords[1]) &&
+            coords[0] >= -180 &&
+            coords[0] <= 180 &&
+            coords[1] >= -90 &&
+            coords[1] <= 90
+          );
+        },
+        message: 'Location coordinates must be valid [longitude, latitude] numbers.',
+      },
     },
   },
   { _id: false }
@@ -44,21 +59,25 @@ const donorSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+      maxlength: 300,
     },
     city: {
       type: String,
       default: '',
       trim: true,
+      maxlength: 100,
     },
     district: {
       type: String,
       default: '',
       trim: true,
+      maxlength: 100,
     },
     state: {
       type: String,
       default: '',
       trim: true,
+      maxlength: 100,
     },
     location: {
       type: geoPointSchema,

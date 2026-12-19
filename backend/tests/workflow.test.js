@@ -278,7 +278,22 @@ describe('LifeLink MERN Backend & Exact MongoDB Collections (SRS)', () => {
     assert.ok(verifyHosp.data.hospital.verifiedBy);
     assert.ok(verifyHosp.data.hospital.verifiedAt);
 
-    // Verified hospital creates Open request with Normal/Critical urgency & hospitalLocation GeoJSON
+    // Verified hospital creates Open request with today's date (emergency) & rejects past date
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const yesterdayDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const pastReq = await api('/api/hospital/requests', {
+      method: 'POST',
+      token: hospToken,
+      body: {
+        bloodGroup: 'B+',
+        unitsRequired: 1,
+        urgency: 'Critical',
+        requiredDate: yesterdayDate,
+        department: 'ICU',
+      },
+    });
+    assert.equal(pastReq.status, 400);
+
     const createReq = await api('/api/hospital/requests', {
       method: 'POST',
       token: hospToken,
@@ -287,7 +302,7 @@ describe('LifeLink MERN Backend & Exact MongoDB Collections (SRS)', () => {
         bloodGroup: 'B+',
         unitsRequired: 2,
         urgency: 'Critical',
-        requiredDate: '2026-12-25',
+        requiredDate: todayDate,
         department: 'Emergency Trauma',
         notes: 'Immediate need',
       },
@@ -304,7 +319,7 @@ describe('LifeLink MERN Backend & Exact MongoDB Collections (SRS)', () => {
         bloodGroup: 'B+',
         unitsRequired: 0,
         urgency: 'Critical',
-        requiredDate: '2026-12-25',
+        requiredDate: todayDate,
         department: 'ICU',
       },
     });
@@ -338,7 +353,14 @@ describe('LifeLink MERN Backend & Exact MongoDB Collections (SRS)', () => {
     assert.equal(acceptRes.data.response.responseStatus, 'Accepted');
     assert.equal(acceptRes.data.response.message, 'On my way');
 
-    // Confirm 1 unit out of 2 -> Partially Fulfilled, plus confirmedBy userId
+    // Reject zero units donated cleanly, then confirm 1 unit out of 2 -> Partially Fulfilled, plus confirmedBy userId
+    const zeroUnitsConfirm = await api(`/api/hospital/responses/${responseId}/confirm-donation`, {
+      method: 'POST',
+      token: hospToken,
+      body: { unitsDonated: 0 },
+    });
+    assert.equal(zeroUnitsConfirm.status, 400);
+
     const confirmRes = await api(`/api/hospital/responses/${responseId}/confirm-donation`, {
       method: 'POST',
       token: hospToken,

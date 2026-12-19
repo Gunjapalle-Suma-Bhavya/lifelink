@@ -74,6 +74,21 @@ function createApp() {
     if (err.message && err.message.includes('Unsupported document type')) {
       return res.status(400).json({ error: err.message });
     }
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON request payload.' });
+    }
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'A record with that unique value already exists.' });
+    }
+    if (err?.name === 'ValidationError') {
+      const message = Object.values(err.errors || {})
+        .map((e) => e.message)
+        .join(' ');
+      return res.status(400).json({ error: message || 'Invalid request data.' });
+    }
+    if (err?.name === 'CastError') {
+      return res.status(400).json({ error: 'Invalid identifier or field format.' });
+    }
     console.error('[API Error]', err);
     return res.status(err.status || 500).json({
       error: err.message || 'Internal server error',
